@@ -17,7 +17,8 @@ const QUERIES = {
                     name
                 }
             }
-        }`
+        }
+    }`,
 };
 
 const proxyUrl = process.env.HTTPS_PROXY
@@ -35,26 +36,20 @@ const apiClient = axios.create({
 
 
 async function getAccessToken() {
-    if (!process.env.LEANIX_API_TOKEN) {
-        throw new Error('LEANIX_API_TOKEN environment variable is required');
-    }
+  const apiToken = process.env.LEANIX_API_TOKEN;
+  if (!apiToken) throw new Error('LEANIX_API_TOKEN environment variable is required');
 
-    console.log('Requesting access token from LeanIX...');
-    const resp = await apiAccess.post(
-      TOKEN_PATH,
-      qs.stringify({ grant_type: 'client_credentials' }),
-      {
-        auth: { apitoken: process.env.LEANIX_API_TOKEN},
-        data: { grant_type: 'client_credentials' },
-      }
-    );
+  const resp = await apiAccess.post(
+    TOKEN_PATH,
+    qs.stringify({ grant_type: 'client_credentials' }),
+    {
+      auth: { username: 'apitoken', password: apiToken },
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    },
+  );
 
-    if (!resp.data || !resp.data.access_token) {
-        throw new Error('Failed to obtain access token');
-    }
-
-    console.log('Obtained access token');
-    return resp.data.access_token;
+  if (!resp.data?.access_token) throw new Error('Failed to obtain access token');
+  return resp.data.access_token;
 }
 
 async function callGraphQLEndpoint(endpointKey, variables = {}) {
