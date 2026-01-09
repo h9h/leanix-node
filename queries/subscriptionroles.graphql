@@ -1,0 +1,10 @@
+query getSubscriptionRoles {
+  allSubscriptionRoles {
+    edges {
+      node {
+        id
+        name
+      }
+    }
+  }
+}

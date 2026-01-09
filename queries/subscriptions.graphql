@@ -1,0 +1,26 @@
+query {
+  allFactSheets(factSheetType: Application) {
+    edges {
+        node {
+            id
+            name
+            subscriptions {
+            edges {
+                node {
+                id
+                user {
+                    id
+                    email
+                }
+                type
+                roles {
+                    id
+                    name
+                }
+                }
+            }
+            }
+        }
+    }
+  }
+}

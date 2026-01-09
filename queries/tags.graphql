@@ -1,0 +1,9 @@
+query tags {
+            id
+            name
+            color
+            tagGroup {
+              name
+              shortName
+            }
+          }
