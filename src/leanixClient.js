@@ -1,25 +1,14 @@
 const axios = require('axios');
 const HttpsProxyAgent = require('https-proxy-agent').HttpsProxyAgent;
 const qs = require('qs');
+const fs = require('fs').promises;
+const path = require('path');
 require('dotenv').config();
 
 const TOKEN_PATH = `https://${process.env.LEANIX_SUBDOMAIN}.leanix.net/services/mtm/v1/oauth2/token`;
 const GRAPHQL_PATH = `https://${process.env.LEANIX_SUBDOMAIN}.leanix.net/services/pathfinder/v1/graphql`;
 
-// Fixed GraphQL queries per endpoint key
-const QUERIES = {
-    applications: `{
-        allFactSheets(factSheetType: Application) {
-            totalCount
-            edges {
-                node {
-                    id
-                    name
-                }
-            }
-        }
-    }`,
-};
+// Queries are loaded from files in ../queries/<key>.graphql
 
 const proxyUrl = process.env.HTTPS_PROXY
 const httpsAgent = proxyUrl ? new HttpsProxyAgent(proxyUrl, { rejectUnauthorized: false}) : undefined;
@@ -54,8 +43,14 @@ async function getAccessToken() {
 
 async function callGraphQLEndpoint(endpointKey, variables = {}) {
     console.log(`Calling GraphQL endpoint for key: ${endpointKey}`);
-    const query = QUERIES[endpointKey];
-    if (!query) throw new Error(`Unknown endpoint key: ${endpointKey}`);
+    // load query from queries/<key>.graphql
+    const queryFile = path.join(__dirname, '..', 'queries', `${endpointKey}.graphql`);
+    let query;
+    try {
+      query = await fs.readFile(queryFile, 'utf8');
+    } catch (err) {
+      throw new Error(`Unknown endpoint key or missing query file: ${endpointKey} (${queryFile})`);
+    }
 
     console.log('Getting access token...');
     const token = await getAccessToken();
@@ -79,4 +74,4 @@ async function callGraphQLEndpoint(endpointKey, variables = {}) {
     return resp.data.data;
 }
 
-module.exports = { callGraphQLEndpoint, getAccessToken, QUERIES };
+module.exports = { callGraphQLEndpoint, getAccessToken };

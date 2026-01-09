@@ -1,0 +1,12 @@
+# Query for applications fact sheets
+query Applications {
+  allFactSheets(factSheetType: Application) {
+    totalCount
+    edges {
+      node {
+        id
+        name
+      }
+    }
+  }
+}
