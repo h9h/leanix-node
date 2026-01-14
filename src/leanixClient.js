@@ -8,9 +8,14 @@ require('dotenv').config();
 const TOKEN_PATH = `https://${process.env.LEANIX_SUBDOMAIN}.leanix.net/services/mtm/v1/oauth2/token`;
 const GRAPHQL_PATH = `https://${process.env.LEANIX_SUBDOMAIN}.leanix.net/services/pathfinder/v1/graphql`;
 
-// Queries are loaded from files in ../queries/<key>.graphql
 
+// Read optional proxy URL from environment. If present, we'll create an HTTPS agent that routes
+// requests through the proxy. Leave undefined to make direct connections.
 const proxyUrl = process.env.HTTPS_PROXY
+
+// Create an HttpsProxyAgent when a proxy URL is provided. The agent is passed to axios instances
+// so outbound HTTPS requests use the proxy. Note: `rejectUnauthorized: false` relaxes TLS verification
+// (useful for self-signed proxies in testing) — prefer true in production.
 const httpsAgent = proxyUrl ? new HttpsProxyAgent(proxyUrl, { rejectUnauthorized: false}) : undefined;
 
 const apiAccess = axios.create({
@@ -24,6 +29,17 @@ const apiClient = axios.create({
 });
 
 
+/**
+ * Fetch an OAuth2 access token from the LeanIX token endpoint.
+ *
+ * Uses basic auth with username "apitoken" and the LEANIX_API_TOKEN value as password.
+ * Sends grant_type=client_credentials in application/x-www-form-urlencoded format.
+ *
+ * Throws an Error when LEANIX_API_TOKEN is not set or when the response does not
+ * contain an access_token.
+ *
+ * @returns {Promise<string>} access token string
+ */
 async function getAccessToken() {
   const apiToken = process.env.LEANIX_API_TOKEN;
   if (!apiToken) throw new Error('LEANIX_API_TOKEN environment variable is required');
@@ -41,6 +57,21 @@ async function getAccessToken() {
   return resp.data.access_token;
 }
 
+
+/**
+ * Load a GraphQL query from the queries directory and execute it against LeanIX.
+ *
+ * The function expects a file at ../queries/<endpointKey>.graphql relative to this file.
+ * It obtains an access token with getAccessToken(), then posts the { query, variables }
+ * payload to the configured GRAPHQL_PATH using a Bearer token.
+ *
+ * Errors from the GraphQL response are propagated by throwing an Error with a `graphql`
+ * property containing the returned errors.
+ *
+ * @param {string} endpointKey - base filename (without extension) of the .graphql file to load
+ * @param {Object} [variables={}] - optional GraphQL variables object
+ * @returns {Promise<Object>} - data field from the GraphQL response
+ */
 async function callGraphQLEndpoint(endpointKey, variables = {}) {
     console.log(`Calling GraphQL endpoint for key: ${endpointKey}`);
     // load query from queries/<key>.graphql
