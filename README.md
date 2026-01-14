@@ -1,19 +1,26 @@
 ## Usage
 
-Needs .env file with configuration:
+Needs .env file with **configuration**:
+
+```
 LEANIX_SUBDOMAIN
 LEANIX_API_TOKEN
 HTTPS_PROXY (if you are behind a proxy)
+```
 
-see LeanIX documantation.
+See the LeanIX documentation to find your sub-domain and configure an API token.
+
+**To run:**
 
 ```
 node run <facts>
 ```
 
-facts: 'applications' -> /queries/applications.graphql
+**Definition of graphql-queries:**
+- save a graphql-query in folder `queries` as file with extension `.graphql`
+- Pass parameter `fact` as filename of query without path and extension.
 
-Definitions of graphql-queries. Pass parameter `fact` as filename of query withou path and extension.
+**Example:** `facts`: 'applications' -> `/queries/applications.graphql`
 
 
 ### Links
