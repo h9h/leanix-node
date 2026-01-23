@@ -2,21 +2,57 @@ const axios = require('axios');
 const HttpsProxyAgent = require('https-proxy-agent').HttpsProxyAgent;
 const qs = require('qs');
 const fs = require('fs').promises;
+const fsSync = require('fs');
 const path = require('path');
+
 require('dotenv').config();
 
 const TOKEN_PATH = `https://${process.env.LEANIX_SUBDOMAIN}.leanix.net/services/mtm/v1/oauth2/token`;
 const GRAPHQL_PATH = `https://${process.env.LEANIX_SUBDOMAIN}.leanix.net/services/pathfinder/v1/graphql`;
 
 
-// Read optional proxy URL from environment. If present, we'll create an HTTPS agent that routes
-// requests through the proxy. Leave undefined to make direct connections.
-const proxyUrl = process.env.HTTPS_PROXY
+const proxyUrl = process.env.HTTPS_PROXY;
 
-// Create an HttpsProxyAgent when a proxy URL is provided. The agent is passed to axios instances
-// so outbound HTTPS requests use the proxy. Note: `rejectUnauthorized: false` relaxes TLS verification
-// (useful for self-signed proxies in testing) — prefer true in production.
-const httpsAgent = proxyUrl ? new HttpsProxyAgent(proxyUrl, { rejectUnauthorized: false}) : undefined;
+// Load custom CA if provided (apply regardless of proxy presence)
+const customCaPath = process.env.CUSTOM_CA_PATH;
+let caBundle;
+if (customCaPath) {
+  console.log(`Loading custom CA bundle from ${customCaPath}...`);
+  try {
+    const resolvedPath = path.resolve(customCaPath);
+    caBundle = fsSync.readFileSync(resolvedPath);
+    console.log(`Using custom CA bundle: ${resolvedPath}`);
+  } catch (err) {
+    console.warn(`WARNING: Failed to load certificate at ${customCaPath}. Error: ${err.message}`);
+    caBundle = undefined;
+  }
+} else {
+  console.log('No custom CA bundle configured.');
+}
+
+// Create a direct https.Agent that will be used for direct TLS connections to target servers.
+// If caBundle is present we enable strict verification using that CA.
+const https = require('https');
+const directAgent = new https.Agent(
+  caBundle ? { ca: caBundle, rejectUnauthorized: true } : { rejectUnauthorized: true }
+);
+
+// If a proxy URL is configured create an HttpsProxyAgent. Pass the CA bundle so the proxy
+// connection (and potentially tunneled TLS) can use the same CA. If no CA was provided we
+// currently fall back to rejectUnauthorized: false for compatibility with your earlier behavior.
+let httpsAgent;
+if (proxyUrl) {
+  console.log(`Configuring proxy agent`);
+  const proxyAgentOptions = caBundle
+    ? { ca: caBundle, rejectUnauthorized: true }
+    : { rejectUnauthorized: false };
+  httpsAgent = new HttpsProxyAgent(proxyUrl, proxyAgentOptions);
+  console.log(`Using proxy (rejectUnauthorized=${!!caBundle})`);
+} else {
+  console.log('No proxy configured, using direct connection.');
+  // No proxy -> use direct https agent so the server TLS will be validated with custom CA if present
+  httpsAgent = directAgent;
+}
 
 const apiAccess = axios.create({
   httpsAgent,
@@ -44,14 +80,19 @@ async function getAccessToken() {
   const apiToken = process.env.LEANIX_API_TOKEN;
   if (!apiToken) throw new Error('LEANIX_API_TOKEN environment variable is required');
 
-  const resp = await apiAccess.post(
-    TOKEN_PATH,
-    qs.stringify({ grant_type: 'client_credentials' }),
-    {
-      auth: { username: 'apitoken', password: apiToken },
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    },
-  );
+  let resp
+  try {
+    resp = await apiAccess.post(
+      TOKEN_PATH,
+      qs.stringify({ grant_type: 'client_credentials' }),
+      {
+        auth: { username: 'apitoken', password: apiToken },
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      },
+    );
+  } catch (err) {
+    throw new Error(`Failed to obtain access token: ${err.message}`);
+  }
 
   if (!resp.data?.access_token) throw new Error('Failed to obtain access token');
   return resp.data.access_token;
